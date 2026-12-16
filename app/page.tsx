@@ -49,11 +49,41 @@ error=res.error;
  if(!ready)return <div className="loading">Loading BDAP Portal…</div>;
  if(!supabase||!user)return <main className="auth-shell"><div className="auth-card"><div className="brand-mark">B<span>D</span></div><p className="eyebrow">BLOOD DONORS ACROSS PAKISTAN</p><h1>BDAP Management Portal</h1><p className="muted">A central workspace for welfare, donations, volunteers and blood donation operations.</p>{!supabase&&<div className="alert">Supabase connection is not configured. Follow the deployment setup steps.</div>}<form onSubmit={signIn}><label>Email address</label><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Your registered email"/><label>Password</label><input type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/><button className="primary full" type="submit" disabled={!supabase}>Sign in</button></form>{authMessage&&<div className="alert">{authMessage}</div>}<p className="tiny">Access is intended for authorised BDAP team members only. Accounts are created by an administrator in Supabase.</p></div></main>;
  const openModal=(s:Section)=>{setModal(s);setForm({status:s==='Welfare Cases'?'Pending':s==='Volunteers'?'Active':s==='Blood Requests'?'Open':s==='Projects'?'Active':''});};
+ 
+function startEditCase(id:string){
+  const r=cases.find(item=>item.id===id);
+  if(!r)return;
+  setForm({
+    case_number:r.case_number,
+    title:r.title,
+    category:r.category,
+    beneficiary_name:r.beneficiary_name||'',
+    description:r.description||'',
+    amount_required:String(r.amount_required),
+    amount_arranged:String(r.amount_arranged),
+    status:r.status,
+    case_date:r.case_date||''
+  });
+  setEditingCaseId(id);
+  setModal('Welfare Cases');
+}
+
+async function deleteCase(id:string){
+  if(!window.confirm('Are you sure you want to delete this welfare case?'))return;
+  if(!supabase)return;
+  const {error}=await supabase.from('welfare_cases').delete().eq('id',id);
+  if(error)setNotice(error.message);
+  else{
+    setNotice('Case deleted successfully.');
+    await loadData();
+  }
+  setTimeout(()=>setNotice(''),6000);
+}
+
  return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark small">B<span>D</span></div><div><strong>BDAP</strong><small>Management Portal</small></div></div><div className="org-label">WORKSPACE</div><nav>{nav.map(item=>{const Icon=item.icon;return <button key={item.name} className={`nav-item ${section===item.name?'active':''}`} onClick={()=>setSection(item.name)}><Icon size={18}/><span>{item.name}</span></button>})}</nav><div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span>Private team workspace</span></div><button className="nav-item" onClick={()=>supabase?.auth.signOut()}><LogOut size={18}/><span>Sign out</span></button></div></aside>
  <main className="main-area"><header className="topbar"><div><p className="eyebrow">BDAP / OPERATIONS</p><h2>{section}</h2></div><div className="top-actions"><span className="date-label">{new Date().toLocaleDateString('en-PK',{day:'numeric',month:'short',year:'numeric'})}</span><button className="icon-button" aria-label="Notifications"><Bell size={18}/></button><div className="user-chip"><div className="avatar">{(user.email||'B').slice(0,1).toUpperCase()}</div><div><strong>{user.email}</strong><small>Signed in</small></div><ChevronDown size={15}/></div></div></header>{notice&&<div className="toast"><CheckCircle2 size={17}/>{notice}</div>}
  {section==='Dashboard'&&<><div className="welcome-row"><div><h1>Good day, BDAP team</h1><p>Here is your organisation's activity overview.</p></div><button className="primary" onClick={()=>openModal('Welfare Cases')}><Plus size={17}/> Add welfare case</button></div><div className="stats-grid"><Stat icon={<HandHeart/>} label="Welfare cases" value={cases.length.toString()} note="All recorded cases"/><Stat icon={<CircleDollarSign/>} label="Donations recorded" value={money(totalDonations)} note={`${donations.length} donation entries`}/><Stat icon={<Users/>} label="Volunteers" value={volunteers.length.toString()} note="Registered team members"/><Stat icon={<Activity/>} label="Case funding progress" value={totalRequired?`${Math.round(totalArranged/totalRequired*100)}%`:'0%'} note={`${money(totalArranged)} arranged of ${money(totalRequired)}`}/></div><div className="content-grid"><section className="panel"><div className="panel-head"><div><h3>Recent welfare cases</h3><p>Latest assistance requests.</p></div><button className="text-button" onClick={()=>setSection('Welfare Cases')}>View all <ArrowUpRight size={15}/></button></div><CaseTable rows={cases.slice(0,5)}/></section><section className="panel"><div className="panel-head"><div><h3>Quick actions</h3><p>Create an operational record.</p></div></div><div className="quick-actions"><Quick icon={<HandHeart/>} title="Register welfare case" desc="Medical, ration, tadfeen and more" onClick={()=>openModal('Welfare Cases')}/><Quick icon={<CircleDollarSign/>} title="Record donation" desc="Log a contribution" onClick={()=>openModal('Donations')}/><Quick icon={<Users/>} title="Add volunteer" desc="Register a team member" onClick={()=>openModal('Volunteers')}/><Quick icon={<Droplet/>} title="Add blood donor" desc="Register a blood donor" onClick={()=>openModal('Blood Donors')}/></div></section></div><section className="panel lower-panel"><div className="panel-head"><div><h3>Recent donations</h3><p>Latest recorded contributions.</p></div><button className="text-button" onClick={()=>setSection('Donations')}>View all <ArrowUpRight size={15}/></button></div><DonationTable rows={donations.slice(0,5)}/></section></>}
- {section==='Welfare Cases'&&<><Toolbar title="Welfare case register" desc="Track requests, verification, approvals and assistance." onAdd={()=>openModal(section)} add="New case"/><div className="panel"><div className="table-toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search case, beneficiary…"/></div><span className="count-label">{filteredCases.length} records</span></div><CaseTable rows={filteredCases} detailed/></div></>}
- {section==='Donations'&&<><Toolbar title="Donations register" desc="Record contributions and maintain a traceable donation history." onAdd={()=>openModal(section)} add="Record donation"/><div className="stats-grid two"><Stat icon={<CircleDollarSign/>} label="Total recorded" value={money(totalDonations)} note="Based on portal entries"/><Stat icon={<ClipboardList/>} label="Donation entries" value={donations.length.toString()} note="All contributions"/></div><div className="panel"><DonationTable rows={donations} detailed/></div></>}
+<CaseTable rows={filteredCases} detailed onEdit={startEditCase} onDelete={deleteCase}/> {section==='Donations'&&<><Toolbar title="Donations register" desc="Record contributions and maintain a traceable donation history." onAdd={()=>openModal(section)} add="Record donation"/><div className="stats-grid two"><Stat icon={<CircleDollarSign/>} label="Total recorded" value={money(totalDonations)} note="Based on portal entries"/><Stat icon={<ClipboardList/>} label="Donation entries" value={donations.length.toString()} note="All contributions"/></div><div className="panel"><DonationTable rows={donations} detailed/></div></>}
  {section==='Volunteers'&&<><Toolbar title="Volunteer directory" desc="Maintain volunteer contacts, skills and city information." onAdd={()=>openModal(section)} add="Add volunteer"/><div className="panel"><VolunteerTable rows={volunteers}/></div></>}
  {section==='Blood Donors'&&<><Toolbar title="Blood donor directory" desc="Find registered donors by blood group and city." onAdd={()=>openModal(section)} add="Add donor"/><div className="panel"><DonorTable rows={donors}/></div></>}
  {section==='Blood Requests'&&<><Toolbar title="Blood requests" desc="Track urgent blood requirements and their progress." onAdd={()=>openModal(section)} add="New request"/><div className="panel"><BloodRequestTable rows={requests}/></div></>}
