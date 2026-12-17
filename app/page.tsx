@@ -58,7 +58,6 @@ function startEditCase(id:string){
     title:r.title,
     category:r.category,
     beneficiary_name:r.beneficiary_name||'',
-    description:r.description||'',
     amount_required:String(r.amount_required),
     amount_arranged:String(r.amount_arranged),
     status:r.status,
