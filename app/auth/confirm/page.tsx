@@ -19,7 +19,8 @@ export default function ConfirmRecovery() {
         setMessage('Invalid or expired recovery link. Please request a new one.');
         return;
       }
-          if (!supabase) {
+
+      if (!supabase) {
         setMessage('Unable to connect to Supabase. Please try again.');
         return;
       }
@@ -30,10 +31,6 @@ export default function ConfirmRecovery() {
       });
 
       if (error) {
-        setMessage('This recovery link is invalid or expired. Please request a new one.');
-        return;
-      }
-      router.replace('/update-password');
         setMessage('This recovery link is invalid or expired. Please request a new one.');
         return;
       }
