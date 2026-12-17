@@ -23,6 +23,11 @@ export default function UpdatePassword() {
       return;
     }
 
+    if (!supabase) {
+      setMessage('Unable to connect to Supabase. Please try again.');
+      return;
+    }
+
     setLoading(true);
 
     const { error } = await supabase.auth.updateUser({
