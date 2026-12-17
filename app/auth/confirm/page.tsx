@@ -19,19 +19,21 @@ export default function ConfirmRecovery() {
         setMessage('Invalid or expired recovery link. Please request a new one.');
         return;
       }
-     if (!supabase) {
-  setMessage('Unable to connect to Supabase. Please try again.');
-  return;
-}
-const { error } = await supabase.auth.verifyOtp({
-  token_hash: tokenHash,
-  type: 'recovery',
-});
+          if (!supabase) {
+        setMessage('Unable to connect to Supabase. Please try again.');
+        return;
+      }
+
+      const { error } = await supabase.auth.verifyOtp({
         token_hash: tokenHash,
         type: 'recovery',
       });
 
       if (error) {
+        setMessage('This recovery link is invalid or expired. Please request a new one.');
+        return;
+      }
+      router.replace('/update-password');
         setMessage('This recovery link is invalid or expired. Please request a new one.');
         return;
       }
