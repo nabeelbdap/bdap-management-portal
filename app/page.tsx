@@ -61,7 +61,6 @@ function startEditCase(id:string){
     amount_required:String(r.amount_required),
     amount_arranged:String(r.amount_arranged),
     status:r.status,
-    case_date:r.case_date||''
   });
   setEditingCaseId(id);
   setModal('Welfare Cases');
