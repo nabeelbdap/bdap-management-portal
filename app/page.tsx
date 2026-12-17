@@ -182,9 +182,15 @@ async function deleteCase(id:string){
 
   <form onSubmit={createTeamUser}>
     <div className="field-grid">
-<Field label="Full Name" name="full_name" value={teamFullName} set={setTeamFullName} required />
-<Field label="Email Address" name="email" value={teamEmail} set={setTeamEmail} type="email" required />
-<Field label="Password (minimum 8 characters)" name="password" value={teamPassword} set={setTeamPassword} type="password" required />
+<label className="form-field">Full Name
+  <input type="text" value={teamFullName} onChange={e=>setTeamFullName(e.target.value)} required />
+</label>
+<label className="form-field">Email Address
+  <input type="email" value={teamEmail} onChange={e=>setTeamEmail(e.target.value)} required />
+</label>
+<label className="form-field">Password (minimum 8 characters)
+  <input type="password" value={teamPassword} onChange={e=>setTeamPassword(e.target.value)} required />
+</label>
      <div className="form-field">
         <label>Role</label>
         <select value={teamRole} onChange={e=>setTeamRole(e.target.value)}>
