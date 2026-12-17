@@ -13,7 +13,11 @@ export default function ForgotPassword() {
     e.preventDefault();
     setLoading(true);
     setMessage('');
-
+if (!supabase) {
+  setMessage('Unable to connect to Supabase. Please try again.');
+  setLoading(false);
+  return;
+}
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: 'https://bdap-management-portal.vercel.app/update-password',
     });
