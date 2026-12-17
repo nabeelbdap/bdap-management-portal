@@ -19,8 +19,14 @@ export default function ConfirmRecovery() {
         setMessage('Invalid or expired recovery link. Please request a new one.');
         return;
       }
-
-      const { error } = await supabase.auth.verifyOtp({
+     if (!supabase) {
+  setMessage('Unable to connect to Supabase. Please try again.');
+  return;
+}
+const { error } = await supabase.auth.verifyOtp({
+  token_hash: tokenHash,
+  type: 'recovery',
+});
         token_hash: tokenHash,
         type: 'recovery',
       });
