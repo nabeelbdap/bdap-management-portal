@@ -73,7 +73,11 @@ error=res.error;
   setCreatingUser(true);
 
   try {
-    const { data: { session } } = await supabase.auth.getSession();
+if (!supabase) {
+  setTeamMessage('Supabase connection is not available.');
+  return;
+}
+   const { data: { session } } = await supabase.auth.getSession();
 
     if (!session) {
       setTeamMessage('Please login again.');
