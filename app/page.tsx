@@ -16,6 +16,12 @@ export default function Home(){
  const [editingCaseId, setEditingCaseId] = useState<string | null>(null);
  const [editingDonationId, setEditingDonationId] = useState<string | null>(null);
  const [user,setUser]=useState<any>(null); const [ready,setReady]=useState(false); const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [authMessage,setAuthMessage]=useState(''); const [query,setQuery]=useState(''); const [modal,setModal]=useState<Section|null>(null); const [form,setForm]=useState<Record<string,string>>({}); const [notice,setNotice]=useState('');
+ const [teamFullName,setTeamFullName]=useState('');
+const [teamEmail,setTeamEmail]=useState('');
+const [teamPassword,setTeamPassword]=useState('');
+const [teamRole,setTeamRole]=useState('volunteer');
+const [teamMessage,setTeamMessage]=useState('');
+const [creatingUser,setCreatingUser]=useState(false);
  async function loadData(){if(!supabase)return; const [c,d,v,b,r,p]=await Promise.all([
   supabase.from('welfare_cases').select('*').order('created_at',{ascending:false}).limit(100),
   supabase.from('donations').select('*').order('donation_date',{ascending:false}).limit(100),
@@ -61,7 +67,51 @@ error=res.error;
  if(!ready)return <div className="loading">Loading BDAP Portal…</div>;
  if(!supabase||!user)return <main className="auth-shell"><div className="auth-card"><div className="brand-mark">B<span>D</span></div><p className="eyebrow">BLOOD DONORS ACROSS PAKISTAN</p><h1>BDAP Management Portal</h1><p className="muted">A central workspace for welfare, donations, volunteers and blood donation operations.</p>{!supabase&&<div className="alert">Supabase connection is not configured. Follow the deployment setup steps.</div>}<form onSubmit={signIn}><label>Email address</label><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Your registered email"/><label>Password</label><input type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/><button className="primary full" type="submit" disabled={!supabase}>Sign in</button></form>{authMessage&&<div className="alert">{authMessage}</div>}<p className="tiny">Access is intended for authorised BDAP team members only. Accounts are created by an administrator in Supabase.</p></div></main>;
  const openModal=(s:Section)=>{setModal(s);setForm({status:s==='Welfare Cases'?'Pending':s==='Volunteers'?'Active':s==='Blood Requests'?'Open':s==='Projects'?'Active':''});};
- 
+ const createTeamUser = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setTeamMessage('');
+  setCreatingUser(true);
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    if (!session) {
+      setTeamMessage('Please login again.');
+      return;
+    }
+
+    const response = await fetch('/api/admin/create-user', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify({
+        full_name: teamFullName,
+        email: teamEmail,
+        password: teamPassword,
+        role: teamRole
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      setTeamMessage(result.error || 'Could not create user.');
+      return;
+    }
+
+    setTeamFullName('');
+    setTeamEmail('');
+    setTeamPassword('');
+    setTeamRole('volunteer');
+    setTeamMessage('User created successfully!');
+  } catch {
+    setTeamMessage('Something went wrong. Please try again.');
+  } finally {
+    setCreatingUser(false);
+  }
+};
 function startEditCase(id:string){
   const r=cases.find(item=>item.id===id);
   if(!r)return;
@@ -122,8 +172,32 @@ async function deleteCase(id:string){
  {section==='Blood Donors'&&<><Toolbar title="Blood donor directory" desc="Find registered donors by blood group and city." onAdd={()=>openModal(section)} add="Add donor"/><div className="panel"><DonorTable rows={donors}/></div></>}
  {section==='Blood Requests'&&<><Toolbar title="Blood requests" desc="Track urgent blood requirements and their progress." onAdd={()=>openModal(section)} add="New request"/><div className="panel"><BloodRequestTable rows={requests}/></div></>}
  {section==='Projects'&&<><Toolbar title="Projects & campaigns" desc="Track project targets and funds collected." onAdd={()=>openModal(section)} add="Add project"/><div className="panel"><ProjectTable rows={projects}/></div></>}
- {section==='Team & Access'&&<div className="coming panel"><div className="coming-icon"><ShieldCheck size={26}/></div><h2>Team & Access</h2><p>Manage team accounts and roles through Supabase Authentication and the profiles table. The in-portal management screen will be added after the first deployment.</p><span className="status-pill">Admin access required</span></div>}
- <footer>BDAP Management Portal <span>·</span> Internal use only <span>·</span> Blood Donors Across Pakistan</footer></main>
+{section==='Team & Access'&&<div className="panel">
+  <h2>Team & Access</h2>
+  <p>Create accounts for your BDAP team members.</p>
+
+  <form onSubmit={createTeamUser}>
+    <div className="field-grid">
+      <Field label="Full Name" value={teamFullName} onChange={(v:string)=>setTeamFullName(v)} />
+      <Field label="Email Address" value={teamEmail} onChange={(v:string)=>setTeamEmail(v)} />
+      <Field label="Password (minimum 8 characters)" value={teamPassword} onChange={(v:string)=>setTeamPassword(v)} />
+      <div className="form-field">
+        <label>Role</label>
+        <select value={teamRole} onChange={e=>setTeamRole(e.target.value)}>
+          <option value="manager">Manager</option>
+          <option value="volunteer">Volunteer</option>
+          <option value="viewer">Viewer</option>
+        </select>
+      </div>
+    </div>
+    <button className="primary" type="submit" disabled={creatingUser}>
+      {creatingUser ? 'Creating...' : 'Create User'}
+    </button>
+  </form>
+
+  {teamMessage&&<p>{teamMessage}</p>}
+</div>}
+  <footer>BDAP Management Portal <span>·</span> Internal use only <span>·</span> Blood Donors Across Pakistan</footer></main>
  {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null)}}><div className="modal"><div className="modal-head"><div><p className="eyebrow">NEW RECORD</p><h2>{modal==='Welfare Cases'?'Register welfare case':modal==='Donations'?'Record donation':modal==='Volunteers'?'Add volunteer':modal==='Blood Donors'?'Register blood donor':modal==='Blood Requests'?'Create blood request':'Add project'}</h2></div><button className="icon-button" onClick={()=>setModal(null)}><X size={19}/></button></div><form onSubmit={saveRecord} className="modal-form">
  {modal==='Welfare Cases'&&<><Field label="Case number" name="case_number" value={form.case_number||''} set={setForm} placeholder="e.g. BDAP-433" required/><Field label="Case title" name="title" value={form.title||''} set={setForm} required/><Field label="Beneficiary name" name="beneficiary_name" value={form.beneficiary_name||''} set={setForm} required/><SelectField label="Category" name="category" value={form.category||'Medical'} set={setForm} options={['Medical','Ration','Tadfeen','Education','Emergency','Other']}/><Field label="Description" name="description" value={form.description||''} set={setForm}/><div className="field-grid"><Field label="Amount required (PKR)" name="amount_required" value={form.amount_required||''} set={setForm} type="number"/><Field label="Amount arranged (PKR)" name="amount_arranged" value={form.amount_arranged||'0'} set={setForm} type="number"/></div><SelectField label="Status" name="status" value={form.status||'Pending'} set={setForm} options={['Pending','Under Verification','Approved','Fundraising','Partially Supported','Completed','Rejected']}/><Field label="Case date" name="case_date" value={form.case_date||new Date().toISOString().slice(0,10)} set={setForm} type="date"/></>}
  {modal==='Donations'&&<><Field label="Donor name" name="donor_name" value={form.donor_name||''} set={setForm} required/><Field label="Phone" name="phone" value={form.phone||''} set={setForm}/><Field label="Amount (PKR)" name="amount" value={form.amount||''} set={setForm} type="number" required/><div className="field-grid"><SelectField label="Payment method" name="payment_method" value={form.payment_method||'Bank Transfer'} set={setForm} options={['Bank Transfer','Cash','Easypaisa','JazzCash','Other']}/><Field label="Date" name="donation_date" value={form.donation_date||new Date().toISOString().slice(0,10)} set={setForm} type="date"/></div><Field label="Reference number / purpose" name="reference_number" value={form.reference_number||''} set={setForm}/><Field label="Notes" name="notes" value={form.notes||''} set={setForm}/></>}
