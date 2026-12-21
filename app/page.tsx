@@ -352,6 +352,7 @@ setSavingRecord(true);
     setEditingProjectId(null);
     setForm({});
     await loadData();
+    setSavingRecord(false);
   }
     function openNew(sectionName: Section) {
     setEditingCaseId(null);
