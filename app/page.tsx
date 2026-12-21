@@ -81,6 +81,7 @@ export default function Home() {
 
   const [editingCaseId, setEditingCaseId] = useState<string | null>(null);
   const [editingDonationId, setEditingDonationId] = useState<string | null>(null);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
 
   const [user, setUser] = useState<any>(null);
   const [ready, setReady] = useState(false);
