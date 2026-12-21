@@ -1284,7 +1284,13 @@ function ProjectTable({
     <div className="table-wrap">
       <table>
         <thead>
-          <tr><th>Project</th><th>Target</th><th>Collected</th><th>Status</th></tr>
+<tr>
+  <th>Project</th>
+  <th>Target</th>
+  <th>Collected</th>
+  <th>Status</th>
+  <th>Actions</th>
+</tr>
         </thead>
         <tbody>
           {items.map(item => (
