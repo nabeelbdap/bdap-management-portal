@@ -1,3 +1,4 @@
+
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -44,12 +45,12 @@ export async function POST(request: Request) {
 
     if (authError || !authData.user) {
       return NextResponse.json(
-        { error: 'Invalid session. Please logout and login again.' },
+        { error: 'Invalid session. Please login again.' },
         { status: 401 }
       );
     }
 
-    // Check admin profile
+    // Verify active admin profile
     const {
       data: profile,
       error: profileError
@@ -72,12 +73,7 @@ export async function POST(request: Request) {
       profile.is_active !== true
     ) {
       return NextResponse.json(
-        {
-          error: 'Admin verification failed.',
-          profileFound: !!profile,
-          role: profile?.role ?? null,
-          isActive: profile?.is_active ?? null
-        },
+        { error: 'Only active admins can create users.' },
         { status: 403 }
       );
     }
@@ -92,7 +88,9 @@ export async function POST(request: Request) {
 
     if (!fullName || !email || password.length < 8) {
       return NextResponse.json(
-        { error: 'Please enter all details. Password must be at least 8 characters.' },
+        {
+          error: 'Please enter all details. Password must be at least 8 characters.'
+        },
         { status: 400 }
       );
     }
@@ -124,7 +122,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Create or update profile
+    // Save user profile including email
     const {
       error: saveProfileError
     } = await adminClient
@@ -133,6 +131,7 @@ export async function POST(request: Request) {
         {
           id: newUser.user.id,
           full_name: fullName,
+          email: email,
           role: role,
           is_active: true
         },
