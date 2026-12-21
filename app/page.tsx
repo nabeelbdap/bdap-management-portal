@@ -243,7 +243,8 @@ const [savingRecord, setSavingRecord] = useState(false);
   async function saveRecord(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
-
+if (savingRecord) return;
+setSavingRecord(true);
     let error: any = null;
 
     if (modal === 'Welfare Cases') {
