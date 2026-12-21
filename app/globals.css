@@ -373,3 +373,32 @@
     font-size: 15px;
   }
 }
+/* Team form alignment fix */
+.team-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 9px !important;
+  max-width: 650px;
+}
+
+.team-form label {
+  display: block;
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.team-form input,
+.team-form select {
+  width: 100% !important;
+  box-sizing: border-box;
+}
+
+.team-form .primary-button {
+  width: 100%;
+  margin-top: 12px;
+  min-height: 46px;
+}
+
+.team-card-heading {
+  margin-bottom: 20px;
+}
