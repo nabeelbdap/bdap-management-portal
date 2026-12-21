@@ -9,6 +9,14 @@ type VolunteerRow = { id:string; full_name:string; phone:string|null; city:strin
 type DonorRow = {id:string;full_name:string;phone:string;blood_group:string;city:string;available:boolean};
 type BloodRequestRow = {id:string;patient_name:string;blood_group:string;units_required:number;hospital:string;city:string;urgency:string;status:string};
 type ProjectRow = {id:string;project_name:string;target_amount:number;amount_collected:number;status:string};
+type TeamUser = {
+  id: string;
+  full_name: string;
+  email: string | null;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+};
 const nav:{name:Section;icon:any}[]=[{name:'Dashboard',icon:LayoutDashboard},{name:'Welfare Cases',icon:HandHeart},{name:'Donations',icon:CircleDollarSign},{name:'Volunteers',icon:Users},{name:'Blood Donors',icon:Droplet},{name:'Blood Requests',icon:Activity},{name:'Projects',icon:BriefcaseBusiness},{name:'Team & Access',icon:ShieldCheck}];
 const money=(n:number)=>new Intl.NumberFormat('en-PK',{style:'currency',currency:'PKR',maximumFractionDigits:0}).format(Number(n||0));
 export default function Home(){
