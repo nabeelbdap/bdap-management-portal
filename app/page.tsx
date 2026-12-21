@@ -394,7 +394,20 @@ export default function Home() {
     });
     setModal('Donations');
   }
+function openEditProject(item: ProjectRow) {
+  setEditingProjectId(item.id);
+  setEditingCaseId(null);
+  setEditingDonationId(null);
 
+  setForm({
+    project_name: item.project_name || '',
+    target_amount: String(item.target_amount || 0),
+    amount_collected: String(item.amount_collected || 0),
+    status: item.status || 'Active'
+  });
+
+  setModal('Projects');
+}
   async function deleteCase(id: string) {
     if (!supabase) return;
     if (!confirm('Are you sure you want to delete this welfare case?')) return;
