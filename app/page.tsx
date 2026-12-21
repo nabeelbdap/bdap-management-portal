@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -147,24 +146,56 @@ export default function Home() {
     setTeamLoading(false);
   }
 
+  async function verifyAndSetSession(session: any) {
+    if (!supabase || !session) {
+      setUser(null);
+      return;
+    }
+
+    // Only active profiles may enter the portal.
+    const { data: profile, error } = await supabase
+      .from('profiles')
+      .select('is_active')
+      .eq('id', session.user.id)
+      .maybeSingle();
+
+    if (error || !profile || profile.is_active !== true) {
+      setUser(null);
+      setAuthMessage('Your account is inactive or not authorised. Please contact the BDAP administrator.');
+      await supabase.auth.signOut();
+      return;
+    }
+
+    setAuthMessage('');
+    setUser(session.user);
+    await loadData();
+  }
+
   useEffect(() => {
     if (!supabase) {
       setReady(true);
       return;
     }
 
+    let mounted = true;
+
     supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
+      if (!mounted) return;
+      void verifyAndSetSession(data.session);
       setReady(true);
-      if (data.session) loadData();
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session) loadData();
+      // Run the profile lookup after the auth callback has completed.
+      setTimeout(() => {
+        if (mounted) void verifyAndSetSession(session);
+      }, 0);
     });
 
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -326,8 +357,7 @@ export default function Home() {
       </main>
     );
   }
-
-  const openModal = (s: Section) => {
+    const openModal = (s: Section) => {
     setModal(s);
     setForm({
       status: s === 'Welfare Cases' ? 'Pending' :
@@ -694,8 +724,7 @@ export default function Home() {
             </div>
           )}
         </div>}
-
-        <footer>BDAP Management Portal <span>·</span> Internal use only <span>·</span> Blood Donors Across Pakistan</footer>
+                <footer>BDAP Management Portal <span>·</span> Internal use only <span>·</span> Blood Donors Across Pakistan</footer>
       </main>
 
       {modal && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}>
