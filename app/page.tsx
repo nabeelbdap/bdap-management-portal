@@ -88,6 +88,8 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [authMessage, setAuthMessage] = useState('');
   const [query, setQuery] = useState('');
+  const [donorSearch, setDonorSearch] = useState('');
+  const [purposeFilter, setPurposeFilter] = useState('All');
   const [modal, setModal] = useState<Section | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
@@ -103,12 +105,36 @@ export default function Home() {
   const [teamLoading, setTeamLoading] = useState(false);
   const [updatingTeamId, setUpdatingTeamId] = useState<string | null>(null);
 
+  async function loadAllDonations() {
+    if (!supabase) return { data: [] as DonationRow[], error: null as any };
+
+    const allRows: DonationRow[] = [];
+    const pageSize = 1000;
+    let from = 0;
+
+    while (true) {
+      const { data, error } = await supabase
+        .from('donations')
+        .select('*')
+        .order('donation_date', { ascending: false })
+        .range(from, from + pageSize - 1);
+
+      if (error) return { data: allRows, error };
+      const page = (data || []) as DonationRow[];
+      allRows.push(...page);
+      if (page.length < pageSize) break;
+      from += pageSize;
+    }
+
+    return { data: allRows, error: null as any };
+  }
+
   async function loadData() {
     if (!supabase) return;
 
     const [c, d, v, b, r, p] = await Promise.all([
       supabase.from('welfare_cases').select('*').order('created_at', { ascending: false }).limit(100),
-      supabase.from('donations').select('*').order('donation_date', { ascending: false }).limit(100),
+      loadAllDonations(),
       supabase.from('volunteers').select('*').order('created_at', { ascending: false }).limit(100),
       supabase.from('blood_donors').select('*').order('created_at', { ascending: false }).limit(100),
       supabase.from('blood_requests').select('*').order('created_at', { ascending: false }).limit(100),
@@ -300,88 +326,116 @@ export default function Home() {
         description: form.description || null,
         target_amount: Number(form.target_amount || 0),
         amount_collected: Number(form.amount_collected || 0),
+        status: form.status || 'Active',
         start_date: form.start_date || null,
-        end_date: form.end_date || null,
-        status: form.status || 'Active'
+        end_date: form.end_date || null
       });
       error = res.error;
     }
 
     if (error) {
-      setNotice(error.message);
-    } else {
-      setNotice('Record saved successfully.');
-      setModal(null);
-      setForm({});
-      await loadData();
+      setNotice(error.message || 'Could not save record.');
+      return;
     }
 
-    setTimeout(() => setNotice(''), 6000);
+    setNotice('Record saved successfully.');
+    setModal(null);
+    setEditingCaseId(null);
+    setEditingDonationId(null);
+    setForm({});
+    await loadData();
   }
-
-  const totalDonations = useMemo(
-    () => donations.reduce((s, d) => s + Number(d.amount || 0), 0),
-    [donations]
-  );
-
-  const totalRequired = cases.reduce((s, c) => s + Number(c.amount_required || 0), 0);
-  const totalArranged = cases.reduce((s, c) => s + Number(c.amount_arranged || 0), 0);
-
-  const filteredCases = cases.filter(c =>
-    `${c.case_number} ${c.title} ${c.beneficiary_name || ''} ${c.category}`
-      .toLowerCase()
-      .includes(query.toLowerCase())
-  );
-
-  if (!ready) return <div className="loading">Loading BDAP Portal…</div>;
-
-  if (!supabase || !user) {
-    return (
-      <main className="auth-shell">
-        <div className="auth-card">
-          <div className="brand-mark">B<span>D</span></div>
-          <p className="eyebrow">BLOOD DONORS ACROSS PAKISTAN</p>
-          <h1>BDAP Management Portal</h1>
-          <p className="muted">A central workspace for welfare, donations, volunteers and blood donation operations.</p>
-          {!supabase && <div className="alert">Supabase connection is not configured. Follow the deployment setup steps.</div>}
-          <form onSubmit={signIn}>
-            <label>Email address</label>
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Your registered email" />
-            <label>Password</label>
-            <input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password" />
-            <button className="primary full" type="submit" disabled={!supabase}>Sign in</button>
-          </form>
-          {authMessage && <div className="alert">{authMessage}</div>}
-          <p className="tiny">Access is intended for authorised BDAP team members only. Accounts are created by an administrator.</p>
-        </div>
-      </main>
+    function openNew(sectionName: Section) {
+    setEditingCaseId(null);
+    setEditingDonationId(null);
+    setForm(
+      sectionName === 'Donations'
+        ? {
+            donor_name: '',
+            amount: '',
+            reference_number: 'Donation',
+            payment_method: '',
+            donation_date: new Date().toISOString().slice(0, 10),
+            phone: '',
+            notes: ''
+          }
+        : {}
     );
+    setModal(sectionName);
   }
-    const openModal = (s: Section) => {
-    setModal(s);
-    setForm({
-      status: s === 'Welfare Cases' ? 'Pending' :
-        s === 'Volunteers' ? 'Active' :
-        s === 'Blood Requests' ? 'Open' :
-        s === 'Projects' ? 'Active' : ''
-    });
-  };
 
-  const createTeamUser = async (e: React.FormEvent) => {
+  function openEditCase(item: CaseRow) {
+    setEditingCaseId(item.id);
+    setEditingDonationId(null);
+    setForm({
+      case_number: item.case_number || '',
+      title: item.title || '',
+      category: item.category || '',
+      beneficiary_name: item.beneficiary_name || '',
+      amount_required: String(item.amount_required || 0),
+      amount_arranged: String(item.amount_arranged || 0),
+      status: item.status || 'Pending'
+    });
+    setModal('Welfare Cases');
+  }
+
+  function openEditDonation(item: DonationRow) {
+    setEditingDonationId(item.id);
+    setEditingCaseId(null);
+    setForm({
+      donor_name: item.donor_name || '',
+      amount: String(item.amount || 0),
+      reference_number: item.reference_number || 'Donation',
+      payment_method: item.payment_method || '',
+      donation_date: item.donation_date || '',
+      phone: '',
+      notes: ''
+    });
+    setModal('Donations');
+  }
+
+  async function deleteCase(id: string) {
+    if (!supabase) return;
+    if (!confirm('Are you sure you want to delete this welfare case?')) return;
+
+    const { error } = await supabase.from('welfare_cases').delete().eq('id', id);
+    if (error) {
+      setNotice(error.message);
+      return;
+    }
+
+    setNotice('Welfare case deleted.');
+    await loadData();
+  }
+
+  async function deleteDonation(id: string) {
+    if (!supabase) return;
+    if (!confirm('Are you sure you want to delete this donation record?')) return;
+
+    const { error } = await supabase.from('donations').delete().eq('id', id);
+    if (error) {
+      setNotice(error.message);
+      return;
+    }
+
+    setNotice('Donation record deleted.');
+    await loadData();
+  }
+
+  async function createTeamUser(e: React.FormEvent) {
     e.preventDefault();
-    setTeamMessage('');
+    if (!supabase) return;
+
     setCreatingUser(true);
+    setTeamMessage('');
 
     try {
-      if (!supabase) {
-        setTeamMessage('Supabase connection is not available.');
-        return;
-      }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
 
-      const { data: { session } } = await supabase.auth.getSession();
-
-      if (!session) {
-        setTeamMessage('Please login again.');
+      if (!token) {
+        setTeamMessage('Your session has expired. Please log in again.');
+        setCreatingUser(false);
         return;
       }
 
@@ -389,7 +443,7 @@ export default function Home() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           full_name: teamFullName,
@@ -403,479 +457,843 @@ export default function Home() {
 
       if (!response.ok) {
         setTeamMessage(result.error || 'Could not create user.');
-        return;
+      } else {
+        setTeamMessage('User created successfully!');
+        setTeamFullName('');
+        setTeamEmail('');
+        setTeamPassword('');
+        setTeamRole('volunteer');
+        await loadTeamUsers();
       }
-
-      setTeamFullName('');
-      setTeamEmail('');
-      setTeamPassword('');
-      setTeamRole('volunteer');
-      setTeamMessage('User created successfully!');
-      await loadTeamUsers();
-    } catch {
-      setTeamMessage('Something went wrong. Please try again.');
-    } finally {
-      setCreatingUser(false);
+    } catch (err: any) {
+      setTeamMessage(err.message || 'Something went wrong.');
     }
-  };
 
-  function startEditCase(id: string) {
-    const r = cases.find(item => item.id === id);
-    if (!r) return;
-
-    setForm({
-      case_number: r.case_number,
-      title: r.title,
-      category: r.category,
-      beneficiary_name: r.beneficiary_name || '',
-      amount_required: String(r.amount_required),
-      amount_arranged: String(r.amount_arranged),
-      status: r.status
-    });
-
-    setEditingCaseId(id);
-    setModal('Welfare Cases');
+    setCreatingUser(false);
   }
 
-  function startEditDonation(id: string) {
-    const r = donations.find(item => item.id === id);
-    if (!r) return;
-
-    setForm({
-      donor_name: r.donor_name,
-      amount: String(r.amount),
-      reference_number: r.reference_number || '',
-      payment_method: r.payment_method || '',
-      donation_date: r.donation_date || ''
-    });
-
-    setEditingDonationId(id);
-    setModal('Donations');
-  }
-
-  async function deleteDonation(id: string) {
-    if (!window.confirm('Are you sure you want to delete this donation?')) return;
+  async function toggleTeamUser(item: TeamUser) {
     if (!supabase) return;
-
-    const { error } = await supabase.from('donations').delete().eq('id', id);
-
-    if (error) setNotice(error.message);
-    else {
-      setNotice('Donation deleted successfully.');
-      await loadData();
-    }
-
-    setTimeout(() => setNotice(''), 6000);
-  }
-
-  async function deleteCase(id: string) {
-    if (!window.confirm('Are you sure you want to delete this welfare case?')) return;
-    if (!supabase) return;
-
-    const { error } = await supabase.from('welfare_cases').delete().eq('id', id);
-
-    if (error) setNotice(error.message);
-    else {
-      setNotice('Case deleted successfully.');
-      await loadData();
-    }
-
-    setTimeout(() => setNotice(''), 6000);
-  }
-
-  async function toggleTeamUser(member: TeamUser) {
-    if (!supabase) return;
-
-    if (member.id === user.id) {
-      setTeamMessage('You cannot deactivate your own account.');
-      return;
-    }
-
-    const action = member.is_active ? 'deactivate' : 'reactivate';
-
-    if (!window.confirm(`Are you sure you want to ${action} ${member.full_name}?`)) return;
-
-    setUpdatingTeamId(member.id);
-    setTeamMessage('');
+    setUpdatingTeamId(item.id);
 
     const { error } = await supabase
       .from('profiles')
-      .update({ is_active: !member.is_active })
-      .eq('id', member.id);
+      .update({ is_active: !item.is_active })
+      .eq('id', item.id);
 
     if (error) {
-      setTeamMessage(`Could not update account: ${error.message}`);
+      setTeamMessage(error.message);
     } else {
-      setTeamMessage(`Account ${action}d successfully.`);
+      setTeamMessage(item.is_active ? 'User deactivated.' : 'User activated.');
       await loadTeamUsers();
     }
 
     setUpdatingTeamId(null);
   }
 
+  const filteredCases = useMemo(() => {
+    const q = query.toLowerCase();
+    return cases.filter(item =>
+      `${item.case_number} ${item.title} ${item.category} ${item.beneficiary_name || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [cases, query]);
+
+  const filteredDonations = useMemo(() => {
+    const q = donorSearch.trim().toLowerCase();
+
+    return donations.filter(item => {
+      const purpose = item.reference_number || 'Donation';
+      const matchesPurpose =
+        purposeFilter === 'All' || purpose === purposeFilter;
+      const matchesDonor =
+        !q || (item.donor_name || '').toLowerCase().includes(q);
+
+      return matchesPurpose && matchesDonor;
+    });
+  }, [donations, donorSearch, purposeFilter]);
+
+  const filteredDonationTotal = useMemo(
+    () => filteredDonations.reduce((total, item) => total + Number(item.amount || 0), 0),
+    [filteredDonations]
+  );
+
+  const dashboardTotal = donations.reduce(
+    (total, item) => total + Number(item.amount || 0),
+    0
+  );
+
+  if (!ready) {
+    return (
+      <main className="auth-shell">
+        <div className="auth-card">
+          <p className="muted">Loading BDAP Management Portal...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="auth-shell">
+        <form className="auth-card" onSubmit={signIn}>
+          <div className="brand-mark">B<span>D</span></div>
+          <p className="eyebrow">BLOOD DONORS ACROSS PAKISTAN</p>
+          <h1>BDAP Management Portal</h1>
+          <p className="muted">A central workspace for welfare, donations, projects and team management.</p>
+
+          <label>Email Address</label>
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            placeholder="Enter your email"
+            required
+          />
+
+          <label>Password</label>
+          <input
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            placeholder="Enter your password"
+            required
+          />
+
+          {authMessage && <p className="error-message">{authMessage}</p>}
+
+          <button className="primary-button" type="submit">Sign In</button>
+          <p className="login-footer">Private workspace for authorised BDAP team members.</p>
+        </form>
+      </main>
+    );
+  }
+
   return (
-    <div className="app-shell">
+    <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand">
+        <div className="sidebar-brand">
           <div className="brand-mark small">B<span>D</span></div>
-          <div><strong>BDAP</strong><small>Management Portal</small></div>
+          <div>
+            <strong>BDAP</strong>
+            <small>Management Portal</small>
+          </div>
         </div>
 
-        <div className="org-label">WORKSPACE</div>
-
-        <nav>
+        <nav className="side-nav">
           {nav.map(item => {
             const Icon = item.icon;
             return (
-              <button key={item.name} className={`nav-item ${section === item.name ? 'active' : ''}`} onClick={() => setSection(item.name)}>
-                <Icon size={18} /><span>{item.name}</span>
+              <button
+                key={item.name}
+                className={section === item.name ? 'nav-item active' : 'nav-item'}
+                onClick={() => setSection(item.name)}
+              >
+                <Icon size={18} />
+                <span>{item.name}</span>
               </button>
             );
           })}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-note"><ShieldCheck size={16} /><span>Private team workspace</span></div>
-          <button className="nav-item" onClick={() => supabase?.auth.signOut()}>
-            <LogOut size={18} /><span>Sign out</span>
+          <div className="user-mini">
+            <div className="avatar">{(user.email || 'B').slice(0, 1).toUpperCase()}</div>
+            <div>
+              <strong>{user.email}</strong>
+              <small>Authorised User</small>
+            </div>
+          </div>
+          <button
+            className="logout-button"
+            onClick={async () => {
+              if (supabase) await supabase.auth.signOut();
+              setUser(null);
+            }}
+          >
+            <LogOut size={17} /> Sign Out
           </button>
         </div>
       </aside>
 
-      <main className="main-area">
+      <section className="main-area">
         <header className="topbar">
           <div>
-            <p className="eyebrow">BDAP / OPERATIONS</p>
-            <h2>{section}</h2>
+            <p className="eyebrow">BLOOD DONORS ACROSS PAKISTAN</p>
+            <h1>{section}</h1>
           </div>
-
-          <div className="top-actions">
-            <span className="date-label">{new Date().toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-            <button className="icon-button" aria-label="Notifications"><Bell size={18} /></button>
-            <div className="user-chip">
-              <div className="avatar">{(user.email || 'B').slice(0, 1).toUpperCase()}</div>
-              <div><strong>{user.email}</strong><small>Signed in</small></div>
-              <ChevronDown size={15} />
-            </div>
+          <div className="topbar-right">
+            <span className="date-label">
+              {new Date().toLocaleDateString('en-PK', {
+                day: 'numeric', month: 'long', year: 'numeric'
+              })}
+            </span>
+            <div className="avatar">{(user.email || 'B').slice(0, 1).toUpperCase()}</div>
           </div>
         </header>
 
-        {notice && <div className="toast"><CheckCircle2 size={17} />{notice}</div>}
-
-        {section === 'Dashboard' && <>
-          <div className="welcome-row">
-            <div><h1>Good day, BDAP team</h1><p>Here is your organisation's activity overview.</p></div>
-            <button className="primary" onClick={() => openModal('Welfare Cases')}><Plus size={17} /> Add welfare case</button>
+        {notice && (
+          <div className="notice">
+            {notice}
+            <button onClick={() => setNotice('')}><X size={15} /></button>
           </div>
+        )}
 
-          <div className="stats-grid">
-            <Stat icon={<HandHeart />} label="Welfare cases" value={cases.length.toString()} note="All recorded cases" />
-            <Stat icon={<CircleDollarSign />} label="Donations recorded" value={money(totalDonations)} note={`${donations.length} donation entries`} />
-            <Stat icon={<Users />} label="Volunteers" value={volunteers.length.toString()} note="Registered team members" />
-            <Stat icon={<Activity />} label="Case funding progress" value={totalRequired ? `${Math.round(totalArranged / totalRequired * 100)}%` : '0%'} note={`${money(totalArranged)} arranged of ${money(totalRequired)}`} />
-          </div>
-
-          <div className="content-grid">
-            <section className="panel">
-              <div className="panel-head">
-                <div><h3>Recent welfare cases</h3><p>Latest assistance requests.</p></div>
-                <button className="text-button" onClick={() => setSection('Welfare Cases')}>View all <ArrowUpRight size={15} /></button>
+        {section === 'Dashboard' && (
+          <>
+            <div className="welcome-row">
+              <div>
+                <h2>Welcome back</h2>
+                <p>Here is an overview of your BDAP activities.</p>
               </div>
-              <CaseTable rows={cases.slice(0, 5)} />
-            </section>
-
-            <section className="panel">
-              <div className="panel-head"><div><h3>Quick actions</h3><p>Create an operational record.</p></div></div>
-              <div className="quick-actions">
-                <Quick icon={<HandHeart />} title="Register welfare case" desc="Medical, ration, tadfeen and more" onClick={() => openModal('Welfare Cases')} />
-                <Quick icon={<CircleDollarSign />} title="Record donation" desc="Log a contribution" onClick={() => openModal('Donations')} />
-                <Quick icon={<Users />} title="Add volunteer" desc="Register a team member" onClick={() => openModal('Volunteers')} />
-                <Quick icon={<Droplet />} title="Add blood donor" desc="Register a blood donor" onClick={() => openModal('Blood Donors')} />
-              </div>
-            </section>
-          </div>
-
-          <section className="panel lower-panel">
-            <div className="panel-head">
-              <div><h3>Recent donations</h3><p>Latest recorded contributions.</p></div>
-              <button className="text-button" onClick={() => setSection('Donations')}>View all <ArrowUpRight size={15} /></button>
+              <button className="primary-button" onClick={() => openNew('Welfare Cases')}>
+                <Plus size={17} /> Add Welfare Case
+              </button>
             </div>
-            <DonationTable rows={donations.slice(0, 5)} />
-          </section>
-        </>}
 
-        {section === 'Welfare Cases' && <>
-          <Toolbar title="Welfare Cases" desc="Manage and track welfare assistance cases." onAdd={() => openModal(section)} add="Add Case" />
-          <div className="panel"><CaseTable rows={filteredCases} detailed onEdit={startEditCase} onDelete={deleteCase} /></div>
-        </>}
+            <div className="stats-grid">
+              <StatCard title="Welfare Cases" value={cases.length} icon={<HandHeart />} />
+              <StatCard title="Total Donations" value={money(dashboardTotal)} icon={<CircleDollarSign />} />
+              <StatCard title="Volunteers" value={volunteers.length} icon={<Users />} />
+              <StatCard title="Projects" value={projects.length} icon={<BriefcaseBusiness />} />
+            </div>
 
-        {section === 'Donations' && <>
-          <Toolbar title="Donations register" desc="Record contributions and maintain a traceable donation history." onAdd={() => openModal(section)} add="Record donation" />
-          <div className="stats-grid two">
-            <Stat icon={<CircleDollarSign />} label="Total recorded" value={money(totalDonations)} note="Based on portal entries" />
-            <Stat icon={<ClipboardList />} label="Donation entries" value={donations.length.toString()} note="All contributions" />
-          </div>
-          <div className="panel"><DonationTable rows={donations} detailed onEdit={startEditDonation} onDelete={deleteDonation} /></div>
-        </>}
+            <div className="content-card">
+              <div className="card-heading">
+                <div>
+                  <h2>Recent Welfare Cases</h2>
+                  <p>Latest cases recorded in the portal.</p>
+                </div>
+                <button className="text-button" onClick={() => setSection('Welfare Cases')}>View all</button>
+              </div>
+              <CaseTable
+                items={cases.slice(0, 5)}
+                onEdit={openEditCase}
+                onDelete={deleteCase}
+              />
+            </div>
+          </>
+        )}
 
-        {section === 'Volunteers' && <>
-          <Toolbar title="Volunteer directory" desc="Maintain volunteer contacts, skills and city information." onAdd={() => openModal(section)} add="Add volunteer" />
-          <div className="panel"><VolunteerTable rows={volunteers} /></div>
-        </>}
+        {section === 'Welfare Cases' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Welfare Cases</h2>
+                <p>Manage and track BDAP welfare assistance cases.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Welfare Cases')}>
+                <Plus size={17} /> Add Welfare Case
+              </button>
+            </div>
 
-        {section === 'Blood Donors' && <>
-          <Toolbar title="Blood donor directory" desc="Find registered donors by blood group and city." onAdd={() => openModal(section)} add="Add donor" />
-          <div className="panel"><DonorTable rows={donors} /></div>
-        </>}
+            <div className="toolbar-search">
+              <input
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search case number, title or beneficiary..."
+              />
+            </div>
 
-        {section === 'Blood Requests' && <>
-          <Toolbar title="Blood requests" desc="Track urgent blood requirements and their progress." onAdd={() => openModal(section)} add="New request" />
-          <div className="panel"><BloodRequestTable rows={requests} /></div>
-        </>}
+            <div className="content-card">
+              <CaseTable
+                items={filteredCases}
+                onEdit={openEditCase}
+                onDelete={deleteCase}
+              />
+            </div>
+          </>
+        )}
+                {section === 'Donations' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Donations</h2>
+                <p>Manage donor records and track donation history.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Donations')}>
+                <Plus size={17} /> Add Donation
+              </button>
+            </div>
 
-        {section === 'Projects' && <>
-          <Toolbar title="Projects & campaigns" desc="Track project targets and funds collected." onAdd={() => openModal(section)} add="Add project" />
-          <div className="panel"><ProjectTable rows={projects} /></div>
-        </>}
+            <div className="stats-grid">
+              <StatCard
+                title="Filtered Donation Total"
+                value={money(filteredDonationTotal)}
+                icon={<CircleDollarSign />}
+              />
+              <StatCard
+                title="Matching Records"
+                value={filteredDonations.length}
+                icon={<ClipboardList />}
+              />
+            </div>
 
-        {section === 'Team & Access' && <div className="panel">
-          <h2>Team & Access</h2>
-          <p>Create accounts for your BDAP team members.</p>
+            <div className="content-card">
+              <div className="card-heading">
+                <div>
+                  <h2>Donation Records</h2>
+                  <p>Search by donor name or filter by donation purpose.</p>
+                </div>
+              </div>
 
-          <form onSubmit={createTeamUser}>
-            <div className="field-grid">
-              <label className="form-field">Full Name
-                <input type="text" value={teamFullName} onChange={e => setTeamFullName(e.target.value)} required />
-              </label>
+              <div className="filters-row">
+                <input
+                  value={donorSearch}
+                  onChange={e => setDonorSearch(e.target.value)}
+                  placeholder="Search donor name..."
+                />
 
-              <label className="form-field">Email Address
-                <input type="email" value={teamEmail} onChange={e => setTeamEmail(e.target.value)} required />
-              </label>
+                <select
+                  value={purposeFilter}
+                  onChange={e => setPurposeFilter(e.target.value)}
+                >
+                  <option value="All">All Purposes</option>
+                  <option value="Charity">Charity</option>
+                  <option value="Zakaat">Zakaat</option>
+                  <option value="Sadqa">Sadqa</option>
+                  <option value="Donation">Donation</option>
+                </select>
+              </div>
 
-              <label className="form-field">Password (minimum 8 characters)
-                <input type="password" value={teamPassword} onChange={e => setTeamPassword(e.target.value)} required minLength={8} />
-              </label>
+              <DonationTable
+                items={filteredDonations}
+                onEdit={openEditDonation}
+                onDelete={deleteDonation}
+              />
+            </div>
+          </>
+        )}
 
-              <div className="form-field">
+        {section === 'Volunteers' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Volunteers</h2>
+                <p>Volunteer directory and participation status.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Volunteers')}>
+                <Plus size={17} /> Add Volunteer
+              </button>
+            </div>
+            <div className="content-card">
+              <VolunteerTable items={volunteers} />
+            </div>
+          </>
+        )}
+
+        {section === 'Blood Donors' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Blood Donors</h2>
+                <p>Manage registered blood donors.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Blood Donors')}>
+                <Plus size={17} /> Add Blood Donor
+              </button>
+            </div>
+            <div className="content-card">
+              <BloodDonorTable items={donors} />
+            </div>
+          </>
+        )}
+
+        {section === 'Blood Requests' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Blood Requests</h2>
+                <p>Track patient blood requirements.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Blood Requests')}>
+                <Plus size={17} /> Add Blood Request
+              </button>
+            </div>
+            <div className="content-card">
+              <BloodRequestTable items={requests} />
+            </div>
+          </>
+        )}
+
+        {section === 'Projects' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Projects</h2>
+                <p>Manage BDAP projects and funding progress.</p>
+              </div>
+              <button className="primary-button" onClick={() => openNew('Projects')}>
+                <Plus size={17} /> Add Project
+              </button>
+            </div>
+            <div className="content-card">
+              <ProjectTable items={projects} />
+            </div>
+          </>
+        )}
+
+        {section === 'Team & Access' && (
+          <>
+            <div className="section-toolbar">
+              <div>
+                <h2>Team & Access</h2>
+                <p>Create accounts and manage team access.</p>
+              </div>
+            </div>
+
+            <div className="content-card">
+              <h2>Create Team Account</h2>
+              <form className="team-form" onSubmit={createTeamUser}>
+                <label>Full Name</label>
+                <input
+                  value={teamFullName}
+                  onChange={e => setTeamFullName(e.target.value)}
+                  required
+                />
+
+                <label>Email Address</label>
+                <input
+                  type="email"
+                  value={teamEmail}
+                  onChange={e => setTeamEmail(e.target.value)}
+                  required
+                />
+
+                <label>Password</label>
+                <input
+                  type="password"
+                  value={teamPassword}
+                  onChange={e => setTeamPassword(e.target.value)}
+                  minLength={6}
+                  required
+                />
+
                 <label>Role</label>
-                <select value={teamRole} onChange={e => setTeamRole(e.target.value)}>
+                <select
+                  value={teamRole}
+                  onChange={e => setTeamRole(e.target.value)}
+                >
                   <option value="manager">Manager</option>
                   <option value="volunteer">Volunteer</option>
                   <option value="viewer">Viewer</option>
                 </select>
+
+                <button className="primary-button" type="submit" disabled={creatingUser}>
+                  {creatingUser ? 'Creating...' : 'Create Account'}
+                </button>
+
+                {teamMessage && <p className="form-message">{teamMessage}</p>}
+              </form>
+            </div>
+
+            <div className="content-card">
+              <div className="card-heading">
+                <div>
+                  <h2>Team Members</h2>
+                  <p>Activate or deactivate team access.</p>
+                </div>
+                <button className="text-button" onClick={loadTeamUsers}>Refresh</button>
               </div>
+
+              {teamLoading ? (
+                <p className="muted">Loading team members...</p>
+              ) : (
+                <TeamTable
+                  items={teamUsers}
+                  updatingId={updatingTeamId}
+                  onToggle={toggleTeamUser}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </section>
+
+      {modal && (
+        <div className="modal-backdrop" onClick={() => setModal(null)}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+            <div className="modal-heading">
+              <div>
+                <p className="eyebrow">BDAP MANAGEMENT PORTAL</p>
+                <h2>
+                  {editingCaseId || editingDonationId ? 'Edit' : 'Add'} {modal}
+                </h2>
+              </div>
+              <button className="icon-button" onClick={() => setModal(null)}>
+                <X size={20} />
+              </button>
             </div>
 
-            <button className="primary" type="submit" disabled={creatingUser}>
-              {creatingUser ? 'Creating...' : 'Create User'}
-            </button>
-          </form>
+            <form className="record-form" onSubmit={saveRecord}>
+              {modal === 'Welfare Cases' && (
+                <>
+                  <Field label="Case Number" name="case_number" form={form} setForm={setForm} required />
+                  <Field label="Case Title" name="title" form={form} setForm={setForm} required />
+                  <Field label="Category" name="category" form={form} setForm={setForm} required />
+                  <Field label="Beneficiary Name" name="beneficiary_name" form={form} setForm={setForm} />
+                  <Field label="Amount Required" name="amount_required" type="number" form={form} setForm={setForm} />
+                  <Field label="Amount Arranged" name="amount_arranged" type="number" form={form} setForm={setForm} />
+                  <Field label="Status" name="status" form={form} setForm={setForm} />
+                </>
+              )}
 
-          {teamMessage && <p className="alert">{teamMessage}</p>}
+              {modal === 'Donations' && (
+                <>
+                  <Field label="Donor Name" name="donor_name" form={form} setForm={setForm} required />
+                  <Field label="Phone Number" name="phone" form={form} setForm={setForm} />
+                  <Field label="Amount (PKR)" name="amount" type="number" form={form} setForm={setForm} required />
 
-          <div className="panel-head" style={{ marginTop: 30 }}>
-            <div>
-              <h3>Team Members</h3>
-              <p>Accounts registered in your BDAP Management Portal.</p>
-            </div>
-            <button type="button" className="text-button" onClick={loadTeamUsers}>Refresh list</button>
+                  <label>Donation Purpose</label>
+                  <select
+                    value={form.reference_number || 'Donation'}
+                    onChange={e => setForm({ ...form, reference_number: e.target.value })}
+                    required
+                  >
+                    <option value="Charity">Charity</option>
+                    <option value="Zakaat">Zakaat</option>
+                    <option value="Sadqa">Sadqa</option>
+                    <option value="Donation">Donation</option>
+                  </select>
+
+                  <Field label="Payment Method" name="payment_method" form={form} setForm={setForm} />
+                  <Field label="Donation Date" name="donation_date" type="date" form={form} setForm={setForm} />
+                  <Field label="Notes" name="notes" form={form} setForm={setForm} />
+                </>
+              )}
+
+              {modal === 'Volunteers' && (
+                <>
+                  <Field label="Full Name" name="full_name" form={form} setForm={setForm} required />
+                  <Field label="Phone" name="phone" form={form} setForm={setForm} />
+                  <Field label="Email" name="email" type="email" form={form} setForm={setForm} />
+                  <Field label="City" name="city" form={form} setForm={setForm} />
+                  <Field label="Area" name="area" form={form} setForm={setForm} />
+                  <Field label="Skills" name="skills" form={form} setForm={setForm} />
+                  <Field label="Status" name="status" form={form} setForm={setForm} />
+                </>
+              )}
+
+              {modal === 'Blood Donors' && (
+                <>
+                  <Field label="Full Name" name="full_name" form={form} setForm={setForm} required />
+                  <Field label="Phone" name="phone" form={form} setForm={setForm} required />
+                  <Field label="Blood Group" name="blood_group" form={form} setForm={setForm} required />
+                  <Field label="City" name="city" form={form} setForm={setForm} />
+                  <Field label="Area" name="area" form={form} setForm={setForm} />
+                  <Field label="Last Donation Date" name="last_donation_date" type="date" form={form} setForm={setForm} />
+                </>
+              )}
+
+              {modal === 'Blood Requests' && (
+                <>
+                  <Field label="Patient Name" name="patient_name" form={form} setForm={setForm} required />
+                  <Field label="Contact Person" name="contact_person" form={form} setForm={setForm} />
+                  <Field label="Contact Phone" name="contact_phone" form={form} setForm={setForm} required />
+                  <Field label="Blood Group" name="blood_group" form={form} setForm={setForm} required />
+                  <Field label="Units Required" name="units_required" type="number" form={form} setForm={setForm} />
+                  <Field label="Hospital" name="hospital" form={form} setForm={setForm} />
+                  <Field label="City" name="city" form={form} setForm={setForm} />
+                  <Field label="Urgency" name="urgency" form={form} setForm={setForm} />
+                  <Field label="Status" name="status" form={form} setForm={setForm} />
+                </>
+              )}
+
+              {modal === 'Projects' && (
+                <>
+                  <Field label="Project Name" name="project_name" form={form} setForm={setForm} required />
+                  <Field label="Target Amount" name="target_amount" type="number" form={form} setForm={setForm} />
+                  <Field label="Amount Collected" name="amount_collected" type="number" form={form} setForm={setForm} />
+                  <Field label="Status" name="status" form={form} setForm={setForm} />
+                  <Field label="Start Date" name="start_date" type="date" form={form} setForm={setForm} />
+                  <Field label="End Date" name="end_date" type="date" form={form} setForm={setForm} />
+                </>
+              )}
+
+              <div className="form-actions">
+                <button type="button" className="secondary-button" onClick={() => setModal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary-button">
+                  Save Record
+                </button>
+              </div>
+            </form>
           </div>
-
-          {teamLoading ? <p>Loading team members...</p> : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role / Access</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {teamUsers.length ? teamUsers.map(member => (
-                    <tr key={member.id}>
-                      <td><strong>{member.full_name || 'No name'}</strong></td>
-                      <td>{member.email || '—'}</td>
-                      <td>{member.role}</td>
-                      <td>
-                        <span className={`status-pill ${member.is_active ? 'good' : ''}`}>
-                          {member.is_active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          disabled={updatingTeamId === member.id || member.id === user.id}
-                          onClick={() => toggleTeamUser(member)}
-                        >
-                          {updatingTeamId === member.id
-                            ? 'Updating...'
-                            : member.is_active ? 'Deactivate' : 'Reactivate'}
-                        </button>
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan={5} className="empty">No team members found.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>}
-                <footer>BDAP Management Portal <span>·</span> Internal use only <span>·</span> Blood Donors Across Pakistan</footer>
-      </main>
-
-      {modal && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}>
-        <div className="modal">
-          <div className="modal-head">
-            <div>
-              <p className="eyebrow">NEW RECORD</p>
-              <h2>{modal === 'Welfare Cases' ? 'Register welfare case' : modal === 'Donations' ? 'Record donation' : modal === 'Volunteers' ? 'Add volunteer' : modal === 'Blood Donors' ? 'Register blood donor' : modal === 'Blood Requests' ? 'Create blood request' : 'Add project'}</h2>
-            </div>
-            <button className="icon-button" onClick={() => setModal(null)}><X size={19} /></button>
-          </div>
-
-          <form onSubmit={saveRecord} className="modal-form">
-            {modal === 'Welfare Cases' && <>
-              <Field label="Case number" name="case_number" value={form.case_number || ''} set={setForm} placeholder="e.g. BDAP-433" required />
-              <Field label="Case title" name="title" value={form.title || ''} set={setForm} required />
-              <Field label="Beneficiary name" name="beneficiary_name" value={form.beneficiary_name || ''} set={setForm} required />
-              <SelectField label="Category" name="category" value={form.category || 'Medical'} set={setForm} options={['Medical', 'Ration', 'Tadfeen', 'Education', 'Emergency', 'Other']} />
-              <Field label="Description" name="description" value={form.description || ''} set={setForm} />
-              <div className="field-grid">
-                <Field label="Amount required (PKR)" name="amount_required" value={form.amount_required || ''} set={setForm} type="number" />
-                <Field label="Amount arranged (PKR)" name="amount_arranged" value={form.amount_arranged || '0'} set={setForm} type="number" />
-              </div>
-              <SelectField label="Status" name="status" value={form.status || 'Pending'} set={setForm} options={['Pending', 'Under Verification', 'Approved', 'Fundraising', 'Partially Supported', 'Completed', 'Rejected']} />
-              <Field label="Case date" name="case_date" value={form.case_date || new Date().toISOString().slice(0, 10)} set={setForm} type="date" />
-            </>}
-
-            {modal === 'Donations' && <>
-              <Field label="Donor name" name="donor_name" value={form.donor_name || ''} set={setForm} required />
-              <Field label="Phone" name="phone" value={form.phone || ''} set={setForm} />
-              <Field label="Amount (PKR)" name="amount" value={form.amount || ''} set={setForm} type="number" required />
-              <div className="field-grid">
-                <SelectField label="Payment method" name="payment_method" value={form.payment_method || 'Bank Transfer'} set={setForm} options={['Bank Transfer', 'Cash', 'Easypaisa', 'JazzCash', 'Other']} />
-                <Field label="Date" name="donation_date" value={form.donation_date || new Date().toISOString().slice(0, 10)} set={setForm} type="date" />
-              </div>
-              <Field label="Reference number / purpose" name="reference_number" value={form.reference_number || ''} set={setForm} />
-              <Field label="Notes" name="notes" value={form.notes || ''} set={setForm} />
-            </>}
-
-            {modal === 'Volunteers' && <>
-              <Field label="Full name" name="full_name" value={form.full_name || ''} set={setForm} required />
-              <div className="field-grid">
-                <Field label="Phone" name="phone" value={form.phone || ''} set={setForm} />
-                <Field label="Email" name="email" value={form.email || ''} set={setForm} type="email" />
-              </div>
-              <div className="field-grid">
-                <Field label="City" name="city" value={form.city || ''} set={setForm} />
-                <Field label="Area" name="area" value={form.area || ''} set={setForm} />
-              </div>
-              <Field label="Skills / team" name="skills" value={form.skills || ''} set={setForm} />
-              <SelectField label="Status" name="status" value={form.status || 'Active'} set={setForm} options={['Active', 'Inactive', 'On leave']} />
-              <Field label="Joining date" name="joining_date" value={form.joining_date || new Date().toISOString().slice(0, 10)} set={setForm} type="date" />
-            </>}
-
-            {modal === 'Blood Donors' && <>
-              <Field label="Full name" name="full_name" value={form.full_name || ''} set={setForm} required />
-              <Field label="Phone" name="phone" value={form.phone || ''} set={setForm} required />
-              <SelectField label="Blood group" name="blood_group" value={form.blood_group || 'O+'} set={setForm} options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']} />
-              <div className="field-grid">
-                <Field label="City" name="city" value={form.city || ''} set={setForm} />
-                <Field label="Area" name="area" value={form.area || ''} set={setForm} />
-              </div>
-              <SelectField label="Available for donation?" name="available" value={form.available || 'true'} set={setForm} options={['true', 'false']} />
-              <Field label="Last donation date" name="last_donation_date" value={form.last_donation_date || ''} set={setForm} type="date" />
-            </>}
-
-            {modal === 'Blood Requests' && <>
-              <Field label="Patient name" name="patient_name" value={form.patient_name || ''} set={setForm} required />
-              <Field label="Contact person" name="contact_person" value={form.contact_person || ''} set={setForm} required />
-              <Field label="Contact phone" name="contact_phone" value={form.contact_phone || ''} set={setForm} required />
-              <SelectField label="Blood group" name="blood_group" value={form.blood_group || 'O+'} set={setForm} options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']} />
-              <div className="field-grid">
-                <Field label="Units required" name="units_required" value={form.units_required || '1'} set={setForm} type="number" />
-                <Field label="Hospital" name="hospital" value={form.hospital || ''} set={setForm} />
-              </div>
-              <Field label="City" name="city" value={form.city || ''} set={setForm} />
-              <div className="field-grid">
-                <SelectField label="Urgency" name="urgency" value={form.urgency || 'Normal'} set={setForm} options={['Normal', 'Urgent', 'Critical']} />
-                <Field label="Required date" name="required_date" value={form.required_date || ''} set={setForm} type="date" />
-              </div>
-            </>}
-
-            {modal === 'Projects' && <>
-              <Field label="Project name" name="project_name" value={form.project_name || ''} set={setForm} required />
-              <Field label="Description" name="description" value={form.description || ''} set={setForm} />
-              <div className="field-grid">
-                <Field label="Target amount (PKR)" name="target_amount" value={form.target_amount || '0'} set={setForm} type="number" />
-                <Field label="Amount collected (PKR)" name="amount_collected" value={form.amount_collected || '0'} set={setForm} type="number" />
-              </div>
-              <div className="field-grid">
-                <Field label="Start date" name="start_date" value={form.start_date || ''} set={setForm} type="date" />
-                <Field label="End date" name="end_date" value={form.end_date || ''} set={setForm} type="date" />
-              </div>
-              <SelectField label="Status" name="status" value={form.status || 'Active'} set={setForm} options={['Active', 'Completed', 'Paused', 'Cancelled']} />
-            </>}
-
-            <div className="modal-actions">
-              <button type="button" className="secondary" onClick={() => setModal(null)}>Cancel</button>
-              <button type="submit" className="primary">Save record</button>
-            </div>
-          </form>
         </div>
-      </div>}
+      )}
+    </main>
+  );
+}
+
+function StatCard({ title, value, icon }: { title: string; value: any; icon: any }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-icon">{icon}</div>
+      <div>
+        <p>{title}</p>
+        <strong>{value}</strong>
+      </div>
     </div>
   );
 }
 
-function Stat({ icon, label, value, note }: { icon: React.ReactNode; label: string; value: string; note: string }) {
-  return <div className="stat-card"><div className="stat-top"><span>{label}</span><div className="stat-icon">{icon}</div></div><strong>{value}</strong><small>{note}</small></div>;
+function Field({
+  label, name, form, setForm, type = 'text', required = false
+}: {
+  label: string;
+  name: string;
+  form: Record<string, string>;
+  setForm: (value: Record<string, string>) => void;
+  type?: string;
+  required?: boolean;
+}) {
+  return (
+    <>
+      <label>{label}</label>
+      <input
+        type={type}
+        value={form[name] || ''}
+        onChange={e => setForm({ ...form, [name]: e.target.value })}
+        required={required}
+      />
+    </>
+  );
 }
 
-function Quick({ icon, title, desc, onClick }: { icon: React.ReactNode; title: string; desc: string; onClick: () => void }) {
-  return <button className="quick-item" onClick={onClick}><div className="quick-icon">{icon}</div><div><strong>{title}</strong><small>{desc}</small></div><ArrowUpRight size={16} /></button>;
+function CaseTable({
+  items, onEdit, onDelete
+}: {
+  items: CaseRow[];
+  onEdit: (item: CaseRow) => void;
+  onDelete: (id: string) => void;
+}) {
+  if (!items.length) return <p className="empty-state">No welfare cases found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Case Number</th>
+            <th>Title</th>
+            <th>Beneficiary</th>
+            <th>Required</th>
+            <th>Arranged</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.case_number}</td>
+              <td>{item.title}</td>
+              <td>{item.beneficiary_name || '—'}</td>
+              <td>{money(item.amount_required)}</td>
+              <td>{money(item.amount_arranged)}</td>
+              <td><span className="status-pill">{item.status}</span></td>
+              <td>
+                <div className="action-buttons">
+                  <button className="small-action" onClick={() => onEdit(item)}>Edit</button>
+                  <button className="small-action danger" onClick={() => onDelete(item.id)}>Delete</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function Toolbar({ title, desc, onAdd, add }: { title: string; desc: string; onAdd: () => void; add: string }) {
-  return <div className="section-toolbar"><div><h1>{title}</h1><p>{desc}</p></div><button className="primary" onClick={onAdd}><Plus size={17} />{add}</button></div>;
+function DonationTable({
+  items, onEdit, onDelete
+}: {
+  items: DonationRow[];
+  onEdit: (item: DonationRow) => void;
+  onDelete: (id: string) => void;
+}) {
+  if (!items.length) return <p className="empty-state">No donation records found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Donor Name</th>
+            <th>Purpose</th>
+            <th>Amount</th>
+            <th>Payment Method</th>
+            <th>Date</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.donor_name}</td>
+              <td>{item.reference_number || 'Donation'}</td>
+              <td>{money(item.amount)}</td>
+              <td>{item.payment_method || '—'}</td>
+              <td>{item.donation_date}</td>
+              <td>
+                <div className="action-buttons">
+                  <button className="small-action" onClick={() => onEdit(item)}>Edit</button>
+                  <button className="small-action danger" onClick={() => onDelete(item.id)}>Delete</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function Field({ label, name, value, set, type = 'text', placeholder = '', required = false }: { label: string; name: string; value: string; set: (v: any) => void; type?: string; placeholder?: string; required?: boolean }) {
-  return <label className="form-field">{label}<input type={type} value={value} required={required} placeholder={placeholder} onChange={e => set((old: any) => ({ ...old, [name]: e.target.value }))} /></label>;
+function VolunteerTable({ items }: { items: VolunteerRow[] }) {
+  if (!items.length) return <p className="empty-state">No volunteers found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Phone</th><th>City</th><th>Skills</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.full_name}</td>
+              <td>{item.phone || '—'}</td>
+              <td>{item.city || '—'}</td>
+              <td>{item.skills || '—'}</td>
+              <td><span className="status-pill">{item.status}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function SelectField({ label, name, value, set, options }: { label: string; name: string; value: string; set: (v: any) => void; options: string[] }) {
-  return <label className="form-field">{label}<select value={value} onChange={e => set((old: any) => ({ ...old, [name]: e.target.value }))}>{options.map(o => <option key={o} value={o}>{o === 'true' ? 'Yes' : o === 'false' ? 'No' : o}</option>)}</select></label>;
+function BloodDonorTable({ items }: { items: DonorRow[] }) {
+  if (!items.length) return <p className="empty-state">No blood donors found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Phone</th><th>Blood Group</th><th>City</th><th>Available</th></tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.full_name}</td>
+              <td>{item.phone}</td>
+              <td><strong>{item.blood_group}</strong></td>
+              <td>{item.city || '—'}</td>
+              <td><span className="status-pill">{item.available ? 'Yes' : 'No'}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function CaseTable({ rows, detailed = false, onEdit, onDelete }: { rows: CaseRow[]; detailed?: boolean; onEdit?: (id: string) => void; onDelete?: (id: string) => void }) {
-  return <div className="table-wrap"><table><thead><tr><th>Case / beneficiary</th><th>Category</th><th>Funding</th><th>Status</th>{detailed && <th>Created</th>}{(onEdit || onDelete) && <th>Actions</th>}</tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.case_number}</strong><small>{r.title} · {r.beneficiary_name || 'Beneficiary'}</small></td><td>{r.category}</td><td><strong>{money(r.amount_arranged)}</strong><small>of {money(r.amount_required)}</small></td><td><span className={`status-pill ${r.status === 'Completed' ? 'good' : ''}`}>{r.status}</span></td>{detailed && <td>{new Date(r.created_at).toLocaleDateString()}</td>}{(onEdit || onDelete) && <td><div className="flex gap-2">{onEdit && <button type="button" onClick={() => onEdit(r.id)}>Edit</button>}{onDelete && <button type="button" onClick={() => onDelete(r.id)}>Delete</button>}</div></td>}</tr>) : <Empty cols={(detailed ? 5 : 4) + (onEdit || onDelete ? 1 : 0)} />}</tbody></table></div>;
+function BloodRequestTable({ items }: { items: BloodRequestRow[] }) {
+  if (!items.length) return <p className="empty-state">No blood requests found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Patient</th><th>Blood Group</th><th>Units</th><th>Hospital</th><th>City</th><th>Urgency</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.patient_name}</td>
+              <td><strong>{item.blood_group}</strong></td>
+              <td>{item.units_required}</td>
+              <td>{item.hospital || '—'}</td>
+              <td>{item.city || '—'}</td>
+              <td>{item.urgency}</td>
+              <td><span className="status-pill">{item.status}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function DonationTable({ rows, detailed = false, onEdit, onDelete }: { rows: DonationRow[]; detailed?: boolean; onEdit?: (id: string) => void; onDelete?: (id: string) => void }) {
-  return <div className="table-wrap"><table><thead><tr><th>Donor</th><th>Reference / purpose</th><th>Amount</th><th>Payment</th>{detailed && <th>Date</th>}{(onEdit || onDelete) && <th>Actions</th>}</tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.donor_name}</strong></td><td>{r.reference_number || 'General donation'}</td><td><strong>{money(r.amount)}</strong></td><td>{r.payment_method || '—'}</td>{detailed && <td>{r.donation_date}</td>}{(onEdit || onDelete) && <td><div className="flex gap-2">{onEdit && <button type="button" onClick={() => onEdit(r.id)}>Edit</button>}{onDelete && <button type="button" onClick={() => onDelete(r.id)}>Delete</button>}</div></td>}</tr>) : <Empty cols={(detailed ? 5 : 4) + (onEdit || onDelete ? 1 : 0)} />}</tbody></table></div>;
+function ProjectTable({ items }: { items: ProjectRow[] }) {
+  if (!items.length) return <p className="empty-state">No projects found.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Project</th><th>Target</th><th>Collected</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.project_name}</td>
+              <td>{money(item.target_amount)}</td>
+              <td>{money(item.amount_collected)}</td>
+              <td><span className="status-pill">{item.status}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-function VolunteerTable({ rows }: { rows: VolunteerRow[] }) {
-  return <div className="table-wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>City</th><th>Skills / team</th><th>Status</th></tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.full_name}</strong></td><td>{r.phone || '—'}</td><td>{r.city || '—'}</td><td>{r.skills || '—'}</td><td><span className="status-pill good">{r.status}</span></td></tr>) : <Empty cols={5} />}</tbody></table></div>;
-}
+function TeamTable({
+  items, updatingId, onToggle
+}: {
+  items: TeamUser[];
+  updatingId: string | null;
+  onToggle: (item: TeamUser) => void;
+}) {
+  if (!items.length) return <p className="empty-state">No team members found.</p>;
 
-function DonorTable({ rows }: { rows: DonorRow[] }) {
-  return <div className="table-wrap"><table><thead><tr><th>Name</th><th>Blood group</th><th>Phone</th><th>City</th><th>Availability</th></tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.full_name}</strong></td><td>{r.blood_group}</td><td>{r.phone}</td><td>{r.city || '—'}</td><td>{r.available ? 'Available' : 'Unavailable'}</td></tr>) : <Empty cols={5} />}</tbody></table></div>;
-}
-
-function BloodRequestTable({ rows }: { rows: BloodRequestRow[] }) {
-  return <div className="table-wrap"><table><thead><tr><th>Patient</th><th>Blood group</th><th>Units</th><th>Hospital / city</th><th>Urgency</th><th>Status</th></tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.patient_name}</strong></td><td>{r.blood_group}</td><td>{r.units_required}</td><td>{r.hospital || '—'} / {r.city || '—'}</td><td>{r.urgency}</td><td>{r.status}</td></tr>) : <Empty cols={6} />}</tbody></table></div>;
-}
-
-function ProjectTable({ rows }: { rows: ProjectRow[] }) {
-  return <div className="table-wrap"><table><thead><tr><th>Project</th><th>Target</th><th>Collected</th><th>Status</th></tr></thead><tbody>{rows.length ? rows.map(r => <tr key={r.id}><td><strong>{r.project_name}</strong></td><td>{money(r.target_amount)}</td><td>{money(r.amount_collected)}</td><td>{r.status}</td></tr>) : <Empty cols={4} />}</tbody></table></div>;
-}
-
-function Empty({ cols }: { cols: number }) {
-  return <tr><td colSpan={cols} className="empty">No records yet. Add your first record to get started.</td></tr>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {items.map(item => (
+            <tr key={item.id}>
+              <td>{item.full_name}</td>
+              <td>{item.email || '—'}</td>
+              <td>{item.role}</td>
+              <td>
+                <span className="status-pill">
+                  {item.is_active ? 'Active' : 'Inactive'}
+                </span>
+              </td>
+              <td>
+                <button
+                  className="small-action"
+                  disabled={updatingId === item.id}
+                  onClick={() => onToggle(item)}
+                >
+                  {updatingId === item.id
+                    ? 'Updating...'
+                    : item.is_active ? 'Deactivate' : 'Activate'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
