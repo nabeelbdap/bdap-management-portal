@@ -980,7 +980,16 @@ async function deleteProject(id: string) {
                   <Field label="Beneficiary Name" name="beneficiary_name" form={form} setForm={setForm} />
                   <Field label="Amount Required" name="amount_required" type="number" form={form} setForm={setForm} />
                   <Field label="Amount Arranged" name="amount_arranged" type="number" form={form} setForm={setForm} />
-                  <Field label="Status" name="status" form={form} setForm={setForm} />
+<label>Status</label>
+<select
+  value={form.status || 'Active'}
+  onChange={e => setForm({ ...form, status: e.target.value })}
+  required
+>
+  <option value="Active">Active</option>
+  <option value="Pending">Pending</option>
+  <option value="Completed">Completed</option>
+</select>
                 </>
               )}
 
