@@ -1299,6 +1299,12 @@ function ProjectTable({
               <td>{money(item.target_amount)}</td>
               <td>{money(item.amount_collected)}</td>
               <td><span className="status-pill">{item.status}</span></td>
+              <td>
+  <div className="action-buttons">
+    <button className="small-action" onClick={() => onEdit(item)}>Edit</button>
+    <button className="small-action danger" onClick={() => onDelete(item.id)}>Delete</button>
+  </div>
+</td>
             </tr>
           ))}
         </tbody>
