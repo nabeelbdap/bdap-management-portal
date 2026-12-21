@@ -651,3 +651,21 @@
   }
 }
 }
+/* Team form labels - force left alignment */
+.team-form label {
+  display: block !important;
+  width: 100% !important;
+  text-align: left !important;
+  justify-self: start !important;
+  align-self: start !important;
+  margin-left: 0 !important;
+  margin-right: auto !important;
+}
+
+/* Form fields alignment */
+.team-form input,
+.team-form select {
+  width: 100% !important;
+  text-align: left !important;
+  box-sizing: border-box !important;
+}
