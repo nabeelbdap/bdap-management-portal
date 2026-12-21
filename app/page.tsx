@@ -340,10 +340,11 @@ setSavingRecord(true);
   error = res.error;
 }
 
-    if (error) {
-      setNotice(error.message || 'Could not save record.');
-      return;
-    }
+   if (error) {
+  setNotice(error.message || 'Could not save record.');
+  setSavingRecord(false);
+  return;
+}
 
     setNotice('Record saved successfully.');
     setModal(null);
