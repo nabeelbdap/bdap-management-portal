@@ -127,3 +127,249 @@
     width: 100% !important;
   }
 }
+
+/* =========================================
+   BDAP TEAM & ACCESS - PROFESSIONAL DESIGN
+========================================= */
+
+.content-card.team-card {
+  background: #ffffff;
+  border: 1px solid #e5ece7;
+  border-radius: 16px;
+  padding: 25px;
+  margin: 0 0 22px;
+  box-shadow: 0 5px 20px rgba(20, 65, 40, 0.045);
+  min-width: 0;
+}
+
+.team-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 25px;
+}
+
+.team-heading-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #eaf5ef;
+  color: #16734a;
+  border-radius: 13px;
+}
+
+.team-card-heading h2,
+.team-members-card .card-heading h2 {
+  font-family: 'Manrope', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: #17251e;
+  margin: 0 0 5px;
+}
+
+.team-card-heading p,
+.team-members-card .card-heading p {
+  font-size: 12px;
+  color: #718078;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Account creation form */
+
+.team-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  align-items: end;
+}
+
+.team-form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #46564c;
+  margin-bottom: -5px;
+}
+
+.team-form input,
+.team-form select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid #dfe8e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #17251e;
+  font-size: 13px;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.team-form input:focus,
+.team-form select:focus {
+  border-color: #16734a;
+  box-shadow: 0 0 0 3px rgba(22, 115, 74, .09);
+}
+
+.team-form button {
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 9px;
+  background: #16734a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background .2s;
+}
+
+.team-form button:hover {
+  background: #105638;
+}
+
+.team-form button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.team-form .form-message {
+  grid-column: 1 / -1;
+  margin: 5px 0 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #eaf5ef;
+  color: #16734a;
+  font-size: 12px;
+}
+
+/* Team members table */
+
+.team-members-card {
+  overflow: hidden;
+}
+
+.team-members-card .card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.team-members-card .text-button {
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #eaf5ef;
+  color: #16734a;
+  font-size: 11px;
+}
+
+.team-members-card .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e8eee9;
+  border-radius: 11px;
+}
+
+.team-members-card table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.team-members-card thead {
+  background: #f6f9f6;
+}
+
+.team-members-card th {
+  padding: 15px 17px;
+  color: #738078;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  border-bottom: 1px solid #e5ece7;
+}
+
+.team-members-card td {
+  padding: 17px;
+  font-size: 12px;
+  color: #46564c;
+  border-bottom: 1px solid #edf1ee;
+  vertical-align: middle;
+}
+
+.team-members-card tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.team-members-card tbody tr:hover {
+  background: #fbfdfb;
+}
+
+.team-members-card td strong {
+  color: #17251e;
+  font-size: 12px;
+}
+
+.team-members-card .status-pill {
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.team-members-card button {
+  cursor: pointer;
+}
+
+.team-members-card .small-action,
+.team-members-card button:not(.text-button) {
+  padding: 8px 13px;
+  border: 1px solid #cfe2d5;
+  border-radius: 8px;
+  background: #eaf5ef;
+  color: #16734a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.team-members-card .small-action:hover,
+.team-members-card button:not(.text-button):hover {
+  background: #dcefe3;
+}
+
+.team-members-card .muted {
+  padding: 15px 0;
+}
+
+/* Responsive layout */
+
+@media (max-width: 700px) {
+  .content-card.team-card {
+    padding: 17px;
+    border-radius: 12px;
+  }
+
+  .team-form {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .team-form button {
+    width: 100%;
+  }
+
+  .team-members-card .card-heading {
+    align-items: flex-start;
+  }
+
+  .team-card-heading h2 {
+    font-size: 15px;
+  }
+}
