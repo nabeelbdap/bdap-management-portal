@@ -1069,9 +1069,9 @@ async function deleteProject(id: string) {
                 <button type="button" className="secondary-button" onClick={() => setModal(null)}>
                   Cancel
                 </button>
-                <button type="submit" className="primary-button">
-                  Save Record
-                </button>
+              <button type="submit" className="primary-button" disabled={savingRecord}>
+  {savingRecord ? 'Saving...' : 'Save Record'}
+</button>
               </div>
             </form>
           </div>
