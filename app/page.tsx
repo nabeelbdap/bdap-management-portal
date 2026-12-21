@@ -355,6 +355,7 @@ export default function Home() {
     function openNew(sectionName: Section) {
     setEditingCaseId(null);
     setEditingDonationId(null);
+    setEditingProjectId(null);
     setForm(
       sectionName === 'Donations'
         ? {
@@ -441,7 +442,24 @@ function openEditProject(item: ProjectRow) {
     setNotice('Donation record deleted.');
     await loadData();
   }
+async function deleteProject(id: string) {
+  if (!supabase) return;
 
+  if (!confirm('Are you sure you want to delete this project?')) return;
+
+  const { error } = await supabase
+    .from('projects')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    setNotice(error.message);
+    return;
+  }
+
+  setNotice('Project deleted successfully.');
+  await loadData();
+}
   async function createTeamUser(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
@@ -849,7 +867,11 @@ function openEditProject(item: ProjectRow) {
               </button>
             </div>
             <div className="content-card">
-              <ProjectTable items={projects} />
+             <ProjectTable
+  items={projects}
+  onEdit={openEditProject}
+  onDelete={deleteProject}
+/>
             </div>
           </>
         )}
@@ -1249,7 +1271,13 @@ function BloodRequestTable({ items }: { items: BloodRequestRow[] }) {
   );
 }
 
-function ProjectTable({ items }: { items: ProjectRow[] }) {
+function ProjectTable({
+  items, onEdit, onDelete
+}: {
+  items: ProjectRow[];
+  onEdit: (item: ProjectRow) => void;
+  onDelete: (id: string) => void;
+}) {
   if (!items.length) return <p className="empty-state">No projects found.</p>;
 
   return (
