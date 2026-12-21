@@ -321,18 +321,23 @@ export default function Home() {
         notes: form.notes || null
       });
       error = res.error;
-    } else if (modal === 'Projects') {
-      const res = await supabase.from('projects').insert({
-        project_name: form.project_name,
-        description: form.description || null,
-        target_amount: Number(form.target_amount || 0),
-        amount_collected: Number(form.amount_collected || 0),
-        status: form.status || 'Active',
-        start_date: form.start_date || null,
-        end_date: form.end_date || null
-      });
-      error = res.error;
-    }
+} else if (modal === 'Projects') {
+  const projectData = {
+    project_name: form.project_name,
+    description: form.description || null,
+    target_amount: Number(form.target_amount || 0),
+    amount_collected: Number(form.amount_collected || 0),
+    status: form.status || 'Active',
+    start_date: form.start_date || null,
+    end_date: form.end_date || null
+  };
+
+  const res = editingProjectId
+    ? await supabase.from('projects').update(projectData).eq('id', editingProjectId)
+    : await supabase.from('projects').insert(projectData);
+
+  error = res.error;
+}
 
     if (error) {
       setNotice(error.message || 'Could not save record.');
@@ -343,6 +348,7 @@ export default function Home() {
     setModal(null);
     setEditingCaseId(null);
     setEditingDonationId(null);
+    setEditingProjectId(null);
     setForm({});
     await loadData();
   }
